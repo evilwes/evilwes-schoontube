@@ -1,0 +1,23 @@
+name: SchoonTube macOS app
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+      - name: Versie lezen uit Info.plist
+        id: versie
+        run: echo "versie=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Info.plist)" >> "$GITHUB_OUTPUT"
+      - name: Build app and DMG
+        run: bash build.sh
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.versie.outputs.versie }}
+          name: SchoonTube ${{ steps.versie.outputs.versie }} (macOS, Apple Silicon)
+          files: SchoonTube-${{ steps.versie.outputs.versie }}-macos-arm64.dmg
