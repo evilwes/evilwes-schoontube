@@ -144,7 +144,7 @@ enum SchoonTubeLogic {
       {"trigger": {"url-filter": "google-analytics\\\\.com"}, "action": {"type": "block"}},
       {"trigger": {"url-filter": "pagead2\\\\.googlesyndication"}, "action": {"type": "block"}},
       {"trigger": {"url-filter": ".*", "if-domain": ["*youtube.com"]},
-       "action": {"type": "css-display-none", "selector": "ytd-ad-slot-renderer, ytd-display-ad-renderer, ytd-in-feed-ad-layout-renderer, ytd-promoted-sparkles-web-renderer, ytd-promoted-video-renderer, ytd-banner-promo-renderer, ytd-statement-banner-renderer, #masthead-ad, .ytp-ad-overlay-container, .ytp-ad-text-overlay, ytd-companion-slot-renderer, ytd-action-companion-ad-renderer, ytd-watch-next-secondary-results-renderer ytd-ad-slot-renderer"}}
+       "action": {"type": "css-display-none", "selector": "ytd-ad-slot-renderer, ytd-display-ad-renderer, ytd-in-feed-ad-layout-renderer, ytd-promoted-sparkles-web-renderer, ytd-promoted-video-renderer, ytd-banner-promo-renderer, ytd-statement-banner-renderer, #masthead-ad, .ytp-ad-overlay-container, .ytp-ad-text-overlay, ytd-companion-slot-renderer, ytd-action-companion-ad-renderer, ytd-watch-next-secondary-results-renderer ytd-ad-slot-renderer, ytd-enforcement-message-view-model"}}
     ]
     """
 
@@ -155,9 +155,10 @@ enum SchoonTubeLogic {
         "ytd-promoted-sparkles-web-renderer, ytd-promoted-video-renderer, " +
         "ytd-banner-promo-renderer, ytd-statement-banner-renderer, #masthead-ad, " +
         ".ytp-ad-overlay-container, .ytp-ad-text-overlay, ytd-companion-slot-renderer, " +
-        "ytd-action-companion-ad-renderer { display: none !important; }"
+        "ytd-action-companion-ad-renderer, ytd-enforcement-message-view-model " +
+        "{ display: none !important; }"
 
-    static let ingebouwdeRegelsVersie = "ingebouwd (1.1.0)"
+    static let ingebouwdeRegelsVersie = "ingebouwd (1.2.0)"
     static let ingebouwdAantalRegels = 7
 
     // Hier haalt de app nieuwe adblock-regels op. Dit bestand staat in
@@ -166,11 +167,61 @@ enum SchoonTubeLogic {
     static let adblockUpdateURL =
         "https://raw.githubusercontent.com/evilwes/evilwes-schoontube/main/adblock-regels.json"
 
+    // Herkenning van YouTube's adblocker-detectiepopup ("ad blockers
+    // zijn niet toegestaan"). Selectoreren wijzen direct naar de
+    // melding; teksten herkennen een algemene dialoog aan zijn inhoud.
+    // Beide staan in het regelbestand, zodat een YouTube-wijziging
+    // met een regels-update op te vangen is, zonder nieuwe appversie.
+    // Eerlijk: geen garantie, YouTube kan dit altijd veranderen.
+    static let ingebouwdeDetectieSelectoren: [String] = [
+        "ytd-enforcement-message-view-model",
+        "tp-yt-paper-dialog:has(ytd-enforcement-message-view-model)",
+    ]
+
+    static let ingebouwdeDetectieTeksten: [String] = [
+        "ad blockers are not allowed",
+        "ad blocker",
+        "advertentieblokkers zijn niet toegestaan",
+        "advertentieblokker",
+        "turn off your ad blocker",
+        "schakel je advertentieblokker uit",
+        "allow youtube ads",
+        "sta advertenties op youtube toe",
+        "video playback is blocked",
+        "het afspelen van video's is geblokkeerd",
+        "unless youtube is allowlisted",
+        "tenzij youtube is toegestaan",
+    ]
+
     struct AdblockUpdate: Equatable {
         let versie: String
         let regelsJSON: String
         let css: String
         let aantalRegels: Int
+        let detectieSelectoren: [String]
+        let detectieTeksten: [String]
+    }
+
+    // Eén lijst uit het "detectie"-deel van het regelbestand streng
+    // controleren: alleen korte, veilige teksten. Nil als er iets
+    // niet klopt, zodat de hele update dan geweigerd wordt en de
+    // oude regels blijven werken.
+    static func parseDetectieLijst(_ waarde: Any?, maxLengte: Int) -> [String]? {
+        guard let lijst = waarde as? [String],
+              !lijst.isEmpty, lijst.count <= 50 else {
+            return nil
+        }
+        let schoon = lijst.map {
+            $0.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        guard schoon.allSatisfy({
+            !$0.isEmpty && $0.count <= maxLengte
+                && !$0.contains("</") && !$0.contains("javascript:")
+                && !$0.contains("{") && !$0.contains("}")
+        }) else {
+            return nil
+        }
+        return schoon
     }
 
     // Controleert een opgehaald regelbestand streng: alleen gebruiken
@@ -192,8 +243,25 @@ enum SchoonTubeLogic {
               let regelsJSON = String(data: regelsData, encoding: .utf8) else {
             return nil
         }
+
+        // "detectie" is optioneel, zodat oude regelbestanden blijven
+        // werken met de ingebouwde herkenning. Staat het er wel, dan
+        // moet het helemaal kloppen, anders wordt de update geweigerd.
+        var detectieSelectoren = ingebouwdeDetectieSelectoren
+        var detectieTeksten = ingebouwdeDetectieTeksten
+        if let detectie = dict["detectie"] {
+            guard let detectieDict = detectie as? [String: Any],
+                  let selectoren = parseDetectieLijst(detectieDict["selectoren"], maxLengte: 200),
+                  let teksten = parseDetectieLijst(detectieDict["teksten"], maxLengte: 120) else {
+                return nil
+            }
+            detectieSelectoren = selectoren
+            detectieTeksten = teksten.map { $0.lowercased() }
+        }
+
         return AdblockUpdate(
-            versie: versie, regelsJSON: regelsJSON, css: css, aantalRegels: regels.count
+            versie: versie, regelsJSON: regelsJSON, css: css, aantalRegels: regels.count,
+            detectieSelectoren: detectieSelectoren, detectieTeksten: detectieTeksten
         )
     }
 

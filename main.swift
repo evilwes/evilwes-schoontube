@@ -16,12 +16,15 @@ final class AppModel: ObservableObject {
     @Published var laadt = false
     @Published var reclamesOvergeslagen = 0
     @Published var sponsorsOvergeslagen = 0
+    @Published var popupsWeggehaald = 0
 
     // Adblock-regels: ingebouwd, of de laatst opgehaalde update.
     @Published var regelsVersie = SchoonTubeLogic.ingebouwdeRegelsVersie
     @Published var aantalRegels = SchoonTubeLogic.ingebouwdAantalRegels
     @Published var regelsJSON = SchoonTubeLogic.adblockRegelsJSON
     @Published var regelsCSS = SchoonTubeLogic.ingebouwdeCSS
+    @Published var detectieSelectoren = SchoonTubeLogic.ingebouwdeDetectieSelectoren
+    @Published var detectieTeksten = SchoonTubeLogic.ingebouwdeDetectieTeksten
     @Published var laatsteAdblockUpdate: Date?
     @Published var adblockStatus = "Nog niet bijgewerkt; de ingebouwde regels werken."
     @Published var adblockBezig = false
@@ -66,6 +69,8 @@ final class AppModel: ObservableObject {
         aantalRegels = update.aantalRegels
         regelsJSON = update.regelsJSON
         regelsCSS = update.css
+        detectieSelectoren = update.detectieSelectoren
+        detectieTeksten = update.detectieTeksten
     }
 
     // Bij starten automatisch bijwerken als de optie aan staat en de
@@ -107,6 +112,8 @@ final class AppModel: ObservableObject {
                 self.aantalRegels = update.aantalRegels
                 self.regelsJSON = update.regelsJSON
                 self.regelsCSS = update.css
+                self.detectieSelectoren = update.detectieSelectoren
+                self.detectieTeksten = update.detectieTeksten
                 self.laatsteAdblockUpdate = Date()
                 UserDefaults.standard.set(self.laatsteAdblockUpdate, forKey: "laatsteAdblockUpdate")
                 if let bestand = self.regelsBestand {
@@ -262,6 +269,7 @@ struct ContentView: View {
                 }
                 Text("Reclames overgeslagen: \(model.reclamesOvergeslagen)")
                 Text("Sponsor-stukken overgeslagen: \(model.sponsorsOvergeslagen)")
+                Text("Detectiepopups weggehaald: \(model.popupsWeggehaald)")
                 Spacer()
                 Text("Adblock-regels: \(model.aantalRegels) · versie \(model.regelsVersie)")
                     .foregroundColor(.secondary)
@@ -311,6 +319,14 @@ struct InstellingenView: View {
                             ProgressView().controlSize(.small)
                         }
                     }
+                    Text("Detectiepopups weggehaald deze sessie: \(model.popupsWeggehaald). "
+                        + "Als YouTube meldt dat adblockers niet zijn toegestaan, "
+                        + "haalt de app die melding weg en speelt de video door. "
+                        + "De herkenning daarvan zit in dezelfde regels, dus een "
+                        + "regels-update kan een YouTube-wijziging opvangen. "
+                        + "Geen garantie: YouTube kan dit altijd veranderen.")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
                     Text("Nieuwe regels worden opgehaald uit de eigen SchoonTube-repo. "
                         + "Zonder internet blijven de oude regels gewoon werken.")
                         .font(.caption)
@@ -395,7 +411,10 @@ struct YouTubeWebView: NSViewRepresentable {
         controller.add(context.coordinator, name: "schoon")
         let script = WKUserScript(
             source: Coordinator.injectieScript(
-                adblockAan: adblockAan, sponsorAan: sponsorAan, css: model.regelsCSS
+                adblockAan: adblockAan, sponsorAan: sponsorAan, css: model.regelsCSS,
+                detectieJSON: Coordinator.detectieJSON(
+                    selectoren: model.detectieSelectoren, teksten: model.detectieTeksten
+                )
             ),
             injectionTime: .atDocumentEnd,
             forMainFrameOnly: true
@@ -428,6 +447,9 @@ struct YouTubeWebView: NSViewRepresentable {
         context.coordinator.laatsteSponsor = sponsorAan
         context.coordinator.laatsteRegelsVersie = model.regelsVersie
         context.coordinator.laatsteCSS = model.regelsCSS
+        context.coordinator.laatsteDetectie = Coordinator.detectieJSON(
+            selectoren: model.detectieSelectoren, teksten: model.detectieTeksten
+        )
         if let url = URL(string: SchoonTubeLogic.startURL) {
             webView.load(URLRequest(url: url))
         }
@@ -436,13 +458,19 @@ struct YouTubeWebView: NSViewRepresentable {
 
     func updateNSView(_ webView: WKWebView, context: Context) {
         let coordinator = context.coordinator
+        let detectie = Coordinator.detectieJSON(
+            selectoren: model.detectieSelectoren, teksten: model.detectieTeksten
+        )
         if coordinator.laatsteAdblock != adblockAan
             || coordinator.laatsteSponsor != sponsorAan
-            || coordinator.laatsteCSS != model.regelsCSS {
+            || coordinator.laatsteCSS != model.regelsCSS
+            || coordinator.laatsteDetectie != detectie {
             coordinator.laatsteSponsor = sponsorAan
             coordinator.laatsteCSS = model.regelsCSS
+            coordinator.laatsteDetectie = detectie
             let js = "window.__schoonInstellingen && window.__schoonInstellingen("
-                + "\(adblockAan), \(sponsorAan), \(Coordinator.jsTekst(model.regelsCSS)));"
+                + "\(adblockAan), \(sponsorAan), \(Coordinator.jsTekst(model.regelsCSS)), "
+                + "\(detectie));"
             webView.evaluateJavaScript(js, completionHandler: nil)
         }
         // Nieuwe regels na een update, of adblock aan/uit: de
@@ -474,6 +502,7 @@ struct YouTubeWebView: NSViewRepresentable {
         var laatsteSponsor = true
         var laatsteRegelsVersie = ""
         var laatsteCSS = ""
+        var laatsteDetectie = ""
 
         // Tekst veilig als JavaScript-string literal.
         static func jsTekst(_ tekst: String) -> String {
@@ -483,6 +512,17 @@ struct YouTubeWebView: NSViewRepresentable {
                 return String(json.dropFirst().dropLast())
             }
             return "\"\""
+        }
+
+        // Herkenning van de detectiepopup als JSON-object voor de
+        // pagina: {"selectoren": [...], "teksten": [...]}.
+        static func detectieJSON(selectoren: [String], teksten: [String]) -> String {
+            let object: [String: Any] = ["selectoren": selectoren, "teksten": teksten]
+            if let data = try? JSONSerialization.data(withJSONObject: object),
+               let json = String(data: data, encoding: .utf8) {
+                return json
+            }
+            return "{\"selectoren\":[],\"teksten\":[]}"
         }
 
         init(model: AppModel) {
@@ -501,6 +541,8 @@ struct YouTubeWebView: NSViewRepresentable {
                     self.model?.reclamesOvergeslagen += 1
                 } else if tekst == "sponsor" {
                     self.model?.sponsorsOvergeslagen += 1
+                } else if tekst == "detectie" {
+                    self.model?.popupsWeggehaald += 1
                 }
             }
         }
@@ -584,17 +626,24 @@ struct YouTubeWebView: NSViewRepresentable {
 
         // MARK: - Injectie in de pagina
 
-        static func injectieScript(adblockAan: Bool, sponsorAan: Bool, css: String) -> String {
+        static func injectieScript(
+            adblockAan: Bool, sponsorAan: Bool, css: String, detectieJSON: String
+        ) -> String {
             return """
             (function() {
               if (window.__schoonActief) { return; }
               window.__schoonActief = true;
               var instellingen = { adblock: \(adblockAan), sponsor: \(sponsorAan) };
               var huidigeCSS = \(jsTekst(css));
-              window.__schoonInstellingen = function(adblock, sponsor, css) {
+              var detectie = \(detectieJSON);
+              window.__schoonInstellingen = function(adblock, sponsor, css, nieuweDetectie) {
                 instellingen.adblock = !!adblock;
                 instellingen.sponsor = !!sponsor;
                 if (typeof css === 'string' && css) { huidigeCSS = css; }
+                if (nieuweDetectie && Array.isArray(nieuweDetectie.selectoren)
+                    && Array.isArray(nieuweDetectie.teksten)) {
+                  detectie = nieuweDetectie;
+                }
                 pasStijlToe();
               };
 
@@ -664,6 +713,70 @@ struct YouTubeWebView: NSViewRepresentable {
                 segmentenVoorVideo = null;
               };
 
+              // --- Adblocker-detectiepopup weghalen ---
+              // YouTube kan een melding tonen dat adblockers niet zijn
+              // toegestaan en de video pauzeren of blokkeren. Herkenning
+              // komt uit de bijwerkbare regels: selectoren wijzen direct
+              // naar de melding, teksten herkennen een algemene dialoog
+              // aan zijn inhoud. Eigen code; geen garantie, YouTube kan
+              // dit altijd veranderen.
+              var laatstePopupMelding = 0;
+
+              function verwijderMetDialoog(element) {
+                var dialoog = element.closest
+                  ? element.closest('tp-yt-paper-dialog, [role="dialog"]')
+                  : null;
+                (dialoog || element).remove();
+              }
+
+              function verwerkDetectiePopup(video) {
+                var gevonden = false;
+
+                (detectie.selectoren || []).forEach(function(selector) {
+                  var elementen;
+                  try { elementen = document.querySelectorAll(selector); }
+                  catch (e) { return; }
+                  elementen.forEach(function(element) {
+                    gevonden = true;
+                    verwijderMetDialoog(element);
+                  });
+                });
+
+                if (!gevonden && (detectie.teksten || []).length > 0) {
+                  var dialogen = document.querySelectorAll(
+                    'tp-yt-paper-dialog, ytd-popup-container [role="dialog"]');
+                  dialogen.forEach(function(dialoog) {
+                    var tekst = (dialoog.innerText || '').toLowerCase();
+                    var raak = detectie.teksten.some(function(zoek) {
+                      return zoek && tekst.indexOf(zoek) !== -1;
+                    });
+                    if (raak) {
+                      gevonden = true;
+                      dialoog.remove();
+                    }
+                  });
+                }
+
+                if (!gevonden) { return; }
+
+                // Achtergrond en scroll-blokkade van de popup opruimen.
+                document.querySelectorAll('tp-yt-iron-overlay-backdrop')
+                  .forEach(function(achtergrond) { achtergrond.remove(); });
+                if (document.documentElement) {
+                  document.documentElement.style.overflow = '';
+                }
+                if (document.body) { document.body.style.overflow = ''; }
+
+                if (video && video.paused) { video.play().catch(function(){}); }
+
+                var nu = Date.now();
+                if (nu - laatstePopupMelding > 2000) {
+                  laatstePopupMelding = nu;
+                  meld('detectie');
+                  toast('Adblocker-melding weggehaald');
+                }
+              }
+
               // --- Reclames overslaan ---
               var reclameBezig = false;
               var zelfGedempt = false;
@@ -678,14 +791,7 @@ struct YouTubeWebView: NSViewRepresentable {
                   var sluit = document.querySelector('.ytp-ad-overlay-close-button');
                   if (sluit) { sluit.click(); }
 
-                  // Melding dat adblockers niet zijn toegestaan weghalen
-                  // en de video weer laten spelen.
-                  var melding = document.querySelector('ytd-enforcement-message-view-model');
-                  if (melding) {
-                    var dialoog = melding.closest('tp-yt-paper-dialog');
-                    if (dialoog) { dialoog.remove(); } else { melding.remove(); }
-                    if (video && video.paused) { video.play().catch(function(){}); }
-                  }
+                  verwerkDetectiePopup(video);
 
                   if (reclameSpeelt && video) {
                     var overslaan = document.querySelector(

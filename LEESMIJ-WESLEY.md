@@ -49,3 +49,12 @@ Klik op het tandwiel rechtsboven (of ⌘,) voor de instellingen:
   video opnieuw op.
 - **Automatisch bijwerken bij starten**: standaard aan, hooguit één
   keer per dag. Uitzetten kan in dezelfde instellingen.
+
+## Detectiepopup (vanaf 1.2.0)
+
+Meldt YouTube dat adblockers niet zijn toegestaan, dan haalt de app
+die melding weg en speelt de video door. Onderaan zie je de teller
+"Detectiepopups weggehaald". De herkenning zit in dezelfde
+adblock-regels, dus bijwerken via het tandwiel kan een
+YouTube-wijziging opvangen zonder nieuwe appversie. Eerlijk: geen
+garantie, YouTube kan dit altijd veranderen.

@@ -108,6 +108,43 @@ struct LogicTests {
             "auto na een dag wel opnieuw",
             SchoonTubeLogic.moetAutomatischUpdaten(aan: true, laatsteUpdate: nu.addingTimeInterval(-90000), nu: nu)
         )
+        // Detectiepopup-herkenning in de regels
+        check(
+            "ingebouwde detectie-selector",
+            SchoonTubeLogic.ingebouwdeDetectieSelectoren.contains("ytd-enforcement-message-view-model")
+        )
+        check(
+            "oude update zonder detectie gebruikt ingebouwd",
+            update?.detectieSelectoren == SchoonTubeLogic.ingebouwdeDetectieSelectoren
+        )
+        let metDetectie = """
+        {"versie": "2027.01.02.1", "css": "a{}",
+         "regels": [{"trigger": {}, "action": {}}],
+         "detectie": {"selectoren": ["ytd-enforcement-message-view-model"],
+                      "teksten": ["Ad Blockers Are Not Allowed"]}}
+        """
+        let detectieUpdate = SchoonTubeLogic.parseAdblockUpdate(data: Data(metDetectie.utf8))
+        check("detectie uit update overgenomen", detectieUpdate?.detectieSelectoren.count == 1)
+        check(
+            "detectie-teksten naar kleine letters",
+            detectieUpdate?.detectieTeksten == ["ad blockers are not allowed"]
+        )
+        let fouteDetectie = """
+        {"versie": "x", "css": "a{}", "regels": [{"trigger": {}, "action": {}}],
+         "detectie": {"selectoren": ["</script>"], "teksten": ["ad blocker"]}}
+        """
+        check(
+            "onveilige detectie-selector geweigerd",
+            SchoonTubeLogic.parseAdblockUpdate(data: Data(fouteDetectie.utf8)) == nil
+        )
+        let legeDetectie = """
+        {"versie": "x", "css": "a{}", "regels": [{"trigger": {}, "action": {}}],
+         "detectie": {"selectoren": [], "teksten": ["ad blocker"]}}
+        """
+        check(
+            "lege detectie-lijst geweigerd",
+            SchoonTubeLogic.parseAdblockUpdate(data: Data(legeDetectie.utf8)) == nil
+        )
         check("datum nog nooit", SchoonTubeLogic.datumTekst(nil) == "nog nooit")
         check("sponsor-categorieën compleet", SchoonTubeLogic.sponsorCategorieNamen.count == SchoonTubeLogic.sponsorCategorieen.count)
 

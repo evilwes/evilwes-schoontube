@@ -15,8 +15,15 @@ stukken in video's.
 - **SponsorBlock**: gesponsorde stukken, zelfpromotie, intro's en
   outro's worden overgeslagen met de openbare SponsorBlock-database
   (sponsor.ajay.app).
+- **Detectiepopup**: meldt YouTube dat adblockers niet zijn
+  toegestaan, dan haalt de app die melding weg en speelt de video
+  door. De herkenning (selectoren en teksten) zit in
+  `adblock-regels.json`, dus een regels-update kan een
+  YouTube-wijziging opvangen zonder nieuwe appversie. Geen garantie:
+  YouTube kan dit altijd veranderen.
 - Tellers onderaan laten zien hoeveel reclames en sponsor-stukken er
-  zijn overgeslagen, plus het aantal adblock-regels en hun versie.
+  zijn overgeslagen en hoeveel detectiepopups er zijn weggehaald,
+  plus het aantal adblock-regels en hun versie.
 - **Updates** (tandwiel rechtsboven of ⌘,): knop om adblock-regels nu
   bij te werken uit `adblock-regels.json` in deze repo, met status,
   aantal regels en laatste update; knop om SponsorBlock te verversen
