@@ -16,7 +16,14 @@ stukken in video's.
   outro's worden overgeslagen met de openbare SponsorBlock-database
   (sponsor.ajay.app).
 - Tellers onderaan laten zien hoeveel reclames en sponsor-stukken er
-  zijn overgeslagen.
+  zijn overgeslagen, plus het aantal adblock-regels en hun versie.
+- **Updates** (tandwiel rechtsboven of ⌘,): knop om adblock-regels nu
+  bij te werken uit `adblock-regels.json` in deze repo, met status,
+  aantal regels en laatste update; knop om SponsorBlock te verversen
+  (segmenten komen live per video uit de openbare database, er is geen
+  lokale lijst); automatisch bijwerken bij starten aan/uit, standaard
+  aan, hooguit één keer per dag. Zonder internet blijven de oude
+  regels gewoon werken.
 - Beeld-in-beeld-knop, terug/vooruit/herladen, sneltoetsen ⌘L, ⌘R,
   ⌘[ en ⌘].
 - Inloggen kan gewoon in het venster; de sessie blijft bewaard in de

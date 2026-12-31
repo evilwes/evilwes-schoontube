@@ -35,3 +35,17 @@ beveiliging → Open toch). Werkt op je MacBook Air M4 en ook op je
 Mac mini M4, macOS 13 of nieuwer.
 
 Inloggen op YouTube kan in het venster zelf; dat blijft bewaard.
+
+## Updates in de app (vanaf 1.1.0)
+
+Klik op het tandwiel rechtsboven (of ⌘,) voor de instellingen:
+
+- **Werk adblock-regels nu bij**: haalt nieuwe regels op, met status,
+  aantal regels en laatste update. Zonder internet blijven de oude
+  regels werken.
+- **Ververs SponsorBlock**: SponsorBlock heeft geen lijst in de app;
+  segmenten komen live per video uit de openbare database. Verversen
+  controleert de verbinding en haalt de segmenten voor de huidige
+  video opnieuw op.
+- **Automatisch bijwerken bij starten**: standaard aan, hooguit één
+  keer per dag. Uitzetten kan in dezelfde instellingen.

@@ -147,4 +147,94 @@ enum SchoonTubeLogic {
        "action": {"type": "css-display-none", "selector": "ytd-ad-slot-renderer, ytd-display-ad-renderer, ytd-in-feed-ad-layout-renderer, ytd-promoted-sparkles-web-renderer, ytd-promoted-video-renderer, ytd-banner-promo-renderer, ytd-statement-banner-renderer, #masthead-ad, .ytp-ad-overlay-container, .ytp-ad-text-overlay, ytd-companion-slot-renderer, ytd-action-companion-ad-renderer, ytd-watch-next-secondary-results-renderer ytd-ad-slot-renderer"}}
     ]
     """
+
+    // Ingebouwde CSS die reclame-elementen verbergt. Een update kan
+    // deze vervangen; zonder update of internet blijft dit werken.
+    static let ingebouwdeCSS =
+        "ytd-ad-slot-renderer, ytd-display-ad-renderer, ytd-in-feed-ad-layout-renderer, " +
+        "ytd-promoted-sparkles-web-renderer, ytd-promoted-video-renderer, " +
+        "ytd-banner-promo-renderer, ytd-statement-banner-renderer, #masthead-ad, " +
+        ".ytp-ad-overlay-container, .ytp-ad-text-overlay, ytd-companion-slot-renderer, " +
+        "ytd-action-companion-ad-renderer { display: none !important; }"
+
+    static let ingebouwdeRegelsVersie = "ingebouwd (1.1.0)"
+    static let ingebouwdAantalRegels = 7
+
+    // Hier haalt de app nieuwe adblock-regels op. Dit bestand staat in
+    // de eigen repo, zodat regels bijgewerkt kunnen worden zonder een
+    // nieuwe appversie te bouwen.
+    static let adblockUpdateURL =
+        "https://raw.githubusercontent.com/evilwes/evilwes-schoontube/main/adblock-regels.json"
+
+    struct AdblockUpdate: Equatable {
+        let versie: String
+        let regelsJSON: String
+        let css: String
+        let aantalRegels: Int
+    }
+
+    // Controleert een opgehaald regelbestand streng: alleen gebruiken
+    // als versie, regels en css kloppen. Anders nil, en de app blijft
+    // de oude regels gebruiken.
+    static func parseAdblockUpdate(data: Data) -> AdblockUpdate? {
+        guard let object = try? JSONSerialization.jsonObject(with: data),
+              let dict = object as? [String: Any],
+              let versie = dict["versie"] as? String,
+              !versie.trimmingCharacters(in: .whitespaces).isEmpty,
+              versie.count <= 40,
+              let regels = dict["regels"] as? [[String: Any]],
+              !regels.isEmpty, regels.count <= 500,
+              regels.allSatisfy({ $0["trigger"] is [String: Any] && $0["action"] is [String: Any] }),
+              let css = dict["css"] as? String,
+              !css.isEmpty, css.count <= 20000,
+              !css.contains("</"), !css.contains("javascript:"),
+              let regelsData = try? JSONSerialization.data(withJSONObject: regels),
+              let regelsJSON = String(data: regelsData, encoding: .utf8) else {
+            return nil
+        }
+        return AdblockUpdate(
+            versie: versie, regelsJSON: regelsJSON, css: css, aantalRegels: regels.count
+        )
+    }
+
+    // Identifier voor WKContentRuleListStore; alleen letters, cijfers
+    // en streepjes, zodat een nieuwe versie echt opnieuw compileert.
+    static func regelLijstIdentifier(versie: String) -> String {
+        let schoon = versie.unicodeScalars.filter {
+            CharacterSet.alphanumerics.contains($0)
+        }
+        let suffix = String(String.UnicodeScalarView(schoon))
+        return "SchoonTubeAdblock-" + (suffix.isEmpty ? "standaard" : suffix)
+    }
+
+    // Automatisch bijwerken bij starten: alleen als de optie aan staat
+    // en de laatste geslaagde update minstens een dag geleden is
+    // (of er nog nooit een was). Zo start de app snel en wordt de
+    // server niet bij elke start bevraagd.
+    static func moetAutomatischUpdaten(aan: Bool, laatsteUpdate: Date?, nu: Date) -> Bool {
+        guard aan else { return false }
+        guard let laatste = laatsteUpdate else { return true }
+        return nu.timeIntervalSince(laatste) >= 24 * 60 * 60
+    }
+
+    static func datumTekst(_ datum: Date?) -> String {
+        guard let datum = datum else { return "nog nooit" }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "nl_NL")
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .short
+        return formatter.string(from: datum)
+    }
+
+    // Nederlandse namen van de SponsorBlock-categorieën die de app
+    // overslaat, voor in het instellingenscherm.
+    static let sponsorCategorieNamen: [(code: String, naam: String)] = [
+        ("sponsor", "Gesponsorde stukken"),
+        ("selfpromo", "Zelfpromotie"),
+        ("interaction", "Oproepen om te liken/abonneren"),
+        ("intro", "Intro's"),
+        ("outro", "Outro's en eindschermen"),
+        ("preview", "Vooruitblikken/recaps"),
+        ("music_offtopic", "Niet-muziek in muziekvideo's"),
+    ]
 }

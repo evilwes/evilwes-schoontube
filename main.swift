@@ -17,7 +17,146 @@ final class AppModel: ObservableObject {
     @Published var reclamesOvergeslagen = 0
     @Published var sponsorsOvergeslagen = 0
 
+    // Adblock-regels: ingebouwd, of de laatst opgehaalde update.
+    @Published var regelsVersie = SchoonTubeLogic.ingebouwdeRegelsVersie
+    @Published var aantalRegels = SchoonTubeLogic.ingebouwdAantalRegels
+    @Published var regelsJSON = SchoonTubeLogic.adblockRegelsJSON
+    @Published var regelsCSS = SchoonTubeLogic.ingebouwdeCSS
+    @Published var laatsteAdblockUpdate: Date?
+    @Published var adblockStatus = "Nog niet bijgewerkt; de ingebouwde regels werken."
+    @Published var adblockBezig = false
+
+    // SponsorBlock: segmenten komen live per video uit de openbare
+    // database; hier bewaren we alleen de verbindingsstatus.
+    @Published var laatsteSponsorControle: Date?
+    @Published var sponsorStatus =
+        "Nog niet gecontroleerd. Segmenten worden live per video opgehaald."
+    @Published var sponsorBezig = false
+
     weak var webView: WKWebView?
+    private var startControleGedaan = false
+
+    init() {
+        laatsteAdblockUpdate = UserDefaults.standard.object(
+            forKey: "laatsteAdblockUpdate"
+        ) as? Date
+        laadOpgeslagenRegels()
+        if laatsteAdblockUpdate != nil {
+            adblockStatus = "Regels bijgewerkt op "
+                + SchoonTubeLogic.datumTekst(laatsteAdblockUpdate) + "."
+        }
+    }
+
+    private var regelsBestand: URL? {
+        guard let basis = FileManager.default.urls(
+            for: .applicationSupportDirectory, in: .userDomainMask
+        ).first else { return nil }
+        return basis
+            .appendingPathComponent("SchoonTube", isDirectory: true)
+            .appendingPathComponent("adblock-regels.json")
+    }
+
+    private func laadOpgeslagenRegels() {
+        guard let bestand = regelsBestand,
+              let data = try? Data(contentsOf: bestand),
+              let update = SchoonTubeLogic.parseAdblockUpdate(data: data) else {
+            return
+        }
+        regelsVersie = update.versie
+        aantalRegels = update.aantalRegels
+        regelsJSON = update.regelsJSON
+        regelsCSS = update.css
+    }
+
+    // Bij starten automatisch bijwerken als de optie aan staat en de
+    // laatste update minstens een dag geleden is.
+    func startControle(autoAan: Bool) {
+        guard !startControleGedaan else { return }
+        startControleGedaan = true
+        if SchoonTubeLogic.moetAutomatischUpdaten(
+            aan: autoAan, laatsteUpdate: laatsteAdblockUpdate, nu: Date()
+        ) {
+            werkAdblockBij(handmatig: false)
+        }
+    }
+
+    func werkAdblockBij(handmatig: Bool) {
+        guard !adblockBezig, let url = URL(string: SchoonTubeLogic.adblockUpdateURL) else {
+            return
+        }
+        adblockBezig = true
+        adblockStatus = "Nieuwe adblock-regels ophalen…"
+        var verzoek = URLRequest(url: url)
+        verzoek.timeoutInterval = 20
+        verzoek.cachePolicy = .reloadIgnoringLocalCacheData
+        URLSession.shared.dataTask(with: verzoek) { [weak self] data, reactie, fout in
+            DispatchQueue.main.async {
+                guard let self = self else { return }
+                self.adblockBezig = false
+                let http = reactie as? HTTPURLResponse
+                guard fout == nil, http?.statusCode == 200, let data = data,
+                      let update = SchoonTubeLogic.parseAdblockUpdate(data: data) else {
+                    self.adblockStatus = handmatig
+                        ? "Bijwerken mislukt: geen internet of de server antwoordt niet. "
+                            + "De oude regels blijven gewoon werken."
+                        : "Automatisch bijwerken lukte niet (geen internet?). "
+                            + "De oude regels blijven gewoon werken."
+                    return
+                }
+                self.regelsVersie = update.versie
+                self.aantalRegels = update.aantalRegels
+                self.regelsJSON = update.regelsJSON
+                self.regelsCSS = update.css
+                self.laatsteAdblockUpdate = Date()
+                UserDefaults.standard.set(self.laatsteAdblockUpdate, forKey: "laatsteAdblockUpdate")
+                if let bestand = self.regelsBestand {
+                    try? FileManager.default.createDirectory(
+                        at: bestand.deletingLastPathComponent(),
+                        withIntermediateDirectories: true
+                    )
+                    try? data.write(to: bestand, options: .atomic)
+                }
+                self.adblockStatus = "Gelukt: regels versie \(update.versie), "
+                    + "\(update.aantalRegels) regels, bijgewerkt op "
+                    + SchoonTubeLogic.datumTekst(self.laatsteAdblockUpdate) + "."
+            }
+        }.resume()
+    }
+
+    // SponsorBlock heeft geen lokale lijst om bij te werken: de
+    // segmenten komen live per video uit de openbare database.
+    // "Verversen" controleert de verbinding en haalt de segmenten
+    // voor de huidige video opnieuw op.
+    func verversSponsorBlock() {
+        guard !sponsorBezig,
+              let url = SchoonTubeLogic.sponsorBlockURL(videoID: "dQw4w9WgXcQ") else {
+            return
+        }
+        sponsorBezig = true
+        sponsorStatus = "Verbinding met SponsorBlock controleren…"
+        var verzoek = URLRequest(url: url)
+        verzoek.timeoutInterval = 20
+        URLSession.shared.dataTask(with: verzoek) { [weak self] _, reactie, fout in
+            DispatchQueue.main.async {
+                guard let self = self else { return }
+                self.sponsorBezig = false
+                if fout == nil, reactie is HTTPURLResponse {
+                    self.laatsteSponsorControle = Date()
+                    self.sponsorStatus = "Verbinding OK op "
+                        + SchoonTubeLogic.datumTekst(self.laatsteSponsorControle)
+                        + ". Segmenten voor de huidige video worden opnieuw opgehaald."
+                    self.webView?.evaluateJavaScript(
+                        "window.__schoonVerversSponsor && window.__schoonVerversSponsor();",
+                        completionHandler: nil
+                    )
+                } else {
+                    self.sponsorStatus = "Geen verbinding met SponsorBlock. "
+                        + "Video's spelen gewoon door; alleen het overslaan "
+                        + "van sponsor-stukken werkt even niet."
+                }
+            }
+        }.resume()
+    }
 
     func gaNaarStart() {
         if let url = URL(string: SchoonTubeLogic.startURL) {
@@ -47,7 +186,9 @@ struct ContentView: View {
     @ObservedObject var model: AppModel
     @AppStorage("adblockAan") private var adblockAan = true
     @AppStorage("sponsorAan") private var sponsorAan = true
+    @AppStorage("autoUpdateAan") private var autoUpdateAan = true
     @FocusState private var zoekVeldFocus: Bool
+    @State private var toonInstellingen = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -97,6 +238,12 @@ struct ContentView: View {
                     Image(systemName: "pip.enter")
                 }
                 .help("Beeld-in-beeld")
+
+                Button(action: { toonInstellingen = true }) {
+                    Image(systemName: "gearshape")
+                }
+                .help("Instellingen: adblock- en SponsorBlock-updates")
+                .keyboardShortcut(",", modifiers: .command)
             }
             .padding(8)
 
@@ -116,13 +263,115 @@ struct ContentView: View {
                 Text("Reclames overgeslagen: \(model.reclamesOvergeslagen)")
                 Text("Sponsor-stukken overgeslagen: \(model.sponsorsOvergeslagen)")
                 Spacer()
-                Text("Alleen YouTube · inloggen kan in het venster")
+                Text("Adblock-regels: \(model.aantalRegels) · versie \(model.regelsVersie)")
                     .foregroundColor(.secondary)
             }
             .font(.caption)
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
         }
+        .onAppear { model.startControle(autoAan: autoUpdateAan) }
+        .sheet(isPresented: $toonInstellingen) {
+            InstellingenView(
+                model: model,
+                adblockAan: $adblockAan,
+                sponsorAan: $sponsorAan,
+                autoUpdateAan: $autoUpdateAan
+            )
+        }
+    }
+}
+
+struct InstellingenView: View {
+    @ObservedObject var model: AppModel
+    @Binding var adblockAan: Bool
+    @Binding var sponsorAan: Bool
+    @Binding var autoUpdateAan: Bool
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Instellingen")
+                .font(.title2)
+                .bold()
+
+            GroupBox("Adblock") {
+                VStack(alignment: .leading, spacing: 8) {
+                    Toggle("Adblock aan", isOn: $adblockAan)
+                    Text("Regels: \(model.aantalRegels) · versie \(model.regelsVersie)")
+                    Text("Laatste update: \(SchoonTubeLogic.datumTekst(model.laatsteAdblockUpdate))")
+                    Text(model.adblockStatus)
+                        .foregroundColor(.secondary)
+                    HStack {
+                        Button("Werk adblock-regels nu bij") {
+                            model.werkAdblockBij(handmatig: true)
+                        }
+                        .disabled(model.adblockBezig)
+                        if model.adblockBezig {
+                            ProgressView().controlSize(.small)
+                        }
+                    }
+                    Text("Nieuwe regels worden opgehaald uit de eigen SchoonTube-repo. "
+                        + "Zonder internet blijven de oude regels gewoon werken.")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(4)
+            }
+
+            GroupBox("SponsorBlock") {
+                VStack(alignment: .leading, spacing: 8) {
+                    Toggle("SponsorBlock aan", isOn: $sponsorAan)
+                    Text("Laatste controle: \(SchoonTubeLogic.datumTekst(model.laatsteSponsorControle))")
+                    Text(model.sponsorStatus)
+                        .foregroundColor(.secondary)
+                    HStack {
+                        Button("Ververs SponsorBlock") {
+                            model.verversSponsorBlock()
+                        }
+                        .disabled(model.sponsorBezig)
+                        if model.sponsorBezig {
+                            ProgressView().controlSize(.small)
+                        }
+                    }
+                    Text("SponsorBlock heeft geen lijst in de app: de segmenten komen "
+                        + "live per video uit de openbare database van sponsor.ajay.app. "
+                        + "Verversen controleert de verbinding en haalt de segmenten "
+                        + "voor de huidige video opnieuw op.")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                    Text("Overgeslagen categorieën: "
+                        + SchoonTubeLogic.sponsorCategorieNamen.map { $0.naam }.joined(separator: ", ")
+                        + ".")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(4)
+            }
+
+            GroupBox("Automatisch bijwerken") {
+                VStack(alignment: .leading, spacing: 8) {
+                    Toggle("Automatisch bijwerken bij starten", isOn: $autoUpdateAan)
+                    Text("Standaard aan. De app controleert bij het starten hooguit "
+                        + "één keer per dag of er nieuwe adblock-regels zijn. "
+                        + "SponsorBlock is altijd live en hoeft niet bijgewerkt te worden.")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(4)
+            }
+
+            HStack {
+                Spacer()
+                Button("Sluiten") { dismiss() }
+                    .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(20)
+        .frame(width: 520)
     }
 }
 
@@ -145,20 +394,25 @@ struct YouTubeWebView: NSViewRepresentable {
         let controller = configuratie.userContentController
         controller.add(context.coordinator, name: "schoon")
         let script = WKUserScript(
-            source: Coordinator.injectieScript(adblockAan: adblockAan, sponsorAan: sponsorAan),
+            source: Coordinator.injectieScript(
+                adblockAan: adblockAan, sponsorAan: sponsorAan, css: model.regelsCSS
+            ),
             injectionTime: .atDocumentEnd,
             forMainFrameOnly: true
         )
         controller.addUserScript(script)
 
-        // Adblock-regels compileren en toevoegen zodra ze klaar zijn.
-        WKContentRuleListStore.default().compileContentRuleList(
-            forIdentifier: "SchoonTubeAdblock",
-            encodedContentRuleList: SchoonTubeLogic.adblockRegelsJSON
-        ) { lijst, _ in
-            if let lijst = lijst {
-                DispatchQueue.main.async {
-                    controller.add(lijst)
+        // Adblock-regels (ingebouwd of laatst opgehaalde update)
+        // compileren en toevoegen zodra ze klaar zijn.
+        if adblockAan {
+            WKContentRuleListStore.default().compileContentRuleList(
+                forIdentifier: SchoonTubeLogic.regelLijstIdentifier(versie: model.regelsVersie),
+                encodedContentRuleList: model.regelsJSON
+            ) { lijst, _ in
+                if let lijst = lijst {
+                    DispatchQueue.main.async {
+                        controller.add(lijst)
+                    }
                 }
             }
         }
@@ -172,6 +426,8 @@ struct YouTubeWebView: NSViewRepresentable {
         model.webView = webView
         context.coordinator.laatsteAdblock = adblockAan
         context.coordinator.laatsteSponsor = sponsorAan
+        context.coordinator.laatsteRegelsVersie = model.regelsVersie
+        context.coordinator.laatsteCSS = model.regelsCSS
         if let url = URL(string: SchoonTubeLogic.startURL) {
             webView.load(URLRequest(url: url))
         }
@@ -179,12 +435,36 @@ struct YouTubeWebView: NSViewRepresentable {
     }
 
     func updateNSView(_ webView: WKWebView, context: Context) {
-        if context.coordinator.laatsteAdblock != adblockAan
-            || context.coordinator.laatsteSponsor != sponsorAan {
-            context.coordinator.laatsteAdblock = adblockAan
-            context.coordinator.laatsteSponsor = sponsorAan
-            let js = "window.__schoonInstellingen && window.__schoonInstellingen(\(adblockAan), \(sponsorAan));"
+        let coordinator = context.coordinator
+        if coordinator.laatsteAdblock != adblockAan
+            || coordinator.laatsteSponsor != sponsorAan
+            || coordinator.laatsteCSS != model.regelsCSS {
+            coordinator.laatsteSponsor = sponsorAan
+            coordinator.laatsteCSS = model.regelsCSS
+            let js = "window.__schoonInstellingen && window.__schoonInstellingen("
+                + "\(adblockAan), \(sponsorAan), \(Coordinator.jsTekst(model.regelsCSS)));"
             webView.evaluateJavaScript(js, completionHandler: nil)
+        }
+        // Nieuwe regels na een update, of adblock aan/uit: de
+        // regel-lijst opnieuw zetten zonder de pagina te herladen.
+        if coordinator.laatsteRegelsVersie != model.regelsVersie
+            || coordinator.laatsteAdblock != adblockAan {
+            coordinator.laatsteRegelsVersie = model.regelsVersie
+            coordinator.laatsteAdblock = adblockAan
+            let controller = webView.configuration.userContentController
+            controller.removeAllContentRuleLists()
+            if adblockAan {
+                WKContentRuleListStore.default().compileContentRuleList(
+                    forIdentifier: SchoonTubeLogic.regelLijstIdentifier(versie: model.regelsVersie),
+                    encodedContentRuleList: model.regelsJSON
+                ) { lijst, _ in
+                    if let lijst = lijst {
+                        DispatchQueue.main.async {
+                            controller.add(lijst)
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -192,6 +472,18 @@ struct YouTubeWebView: NSViewRepresentable {
         weak var model: AppModel?
         var laatsteAdblock = true
         var laatsteSponsor = true
+        var laatsteRegelsVersie = ""
+        var laatsteCSS = ""
+
+        // Tekst veilig als JavaScript-string literal.
+        static func jsTekst(_ tekst: String) -> String {
+            if let data = try? JSONSerialization.data(withJSONObject: [tekst]),
+               let json = String(data: data, encoding: .utf8),
+               json.count >= 2 {
+                return String(json.dropFirst().dropLast())
+            }
+            return "\"\""
+        }
 
         init(model: AppModel) {
             self.model = model
@@ -292,15 +584,17 @@ struct YouTubeWebView: NSViewRepresentable {
 
         // MARK: - Injectie in de pagina
 
-        static func injectieScript(adblockAan: Bool, sponsorAan: Bool) -> String {
+        static func injectieScript(adblockAan: Bool, sponsorAan: Bool, css: String) -> String {
             return """
             (function() {
               if (window.__schoonActief) { return; }
               window.__schoonActief = true;
               var instellingen = { adblock: \(adblockAan), sponsor: \(sponsorAan) };
-              window.__schoonInstellingen = function(adblock, sponsor) {
+              var huidigeCSS = \(jsTekst(css));
+              window.__schoonInstellingen = function(adblock, sponsor, css) {
                 instellingen.adblock = !!adblock;
                 instellingen.sponsor = !!sponsor;
+                if (typeof css === 'string' && css) { huidigeCSS = css; }
                 pasStijlToe();
               };
 
@@ -311,13 +605,7 @@ struct YouTubeWebView: NSViewRepresentable {
               var stijl = document.createElement('style');
               stijl.id = 'schoontube-stijl';
               function pasStijlToe() {
-                stijl.textContent = instellingen.adblock
-                  ? 'ytd-ad-slot-renderer, ytd-display-ad-renderer, ytd-in-feed-ad-layout-renderer,' +
-                    'ytd-promoted-sparkles-web-renderer, ytd-promoted-video-renderer,' +
-                    'ytd-banner-promo-renderer, ytd-statement-banner-renderer, #masthead-ad,' +
-                    '.ytp-ad-overlay-container, .ytp-ad-text-overlay, ytd-companion-slot-renderer,' +
-                    'ytd-action-companion-ad-renderer { display: none !important; }'
-                  : '';
+                stijl.textContent = instellingen.adblock ? huidigeCSS : '';
               }
               (document.head || document.documentElement).appendChild(stijl);
               pasStijlToe();
@@ -369,6 +657,12 @@ struct YouTubeWebView: NSViewRepresentable {
                   });
                 }).catch(function() {});
               }
+
+              // Vanuit de instellingen: segmenten opnieuw ophalen.
+              window.__schoonVerversSponsor = function() {
+                segmenten = [];
+                segmentenVoorVideo = null;
+              };
 
               // --- Reclames overslaan ---
               var reclameBezig = false;

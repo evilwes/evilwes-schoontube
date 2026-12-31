@@ -76,6 +76,40 @@ struct LogicTests {
         let object = try? JSONSerialization.jsonObject(with: data)
         let regels = object as? [[String: Any]]
         check("adblock-regels geldige JSON", regels != nil && (regels?.count ?? 0) >= 5)
+        check("ingebouwde css verbergt reclame", SchoonTubeLogic.ingebouwdeCSS.contains("display: none"))
+        check("update-url is eigen repo", SchoonTubeLogic.adblockUpdateURL.contains("evilwes/evilwes-schoontube"))
+
+        // Adblock-update parsen
+        let goed = """
+        {"versie": "2027.01.01.1", "css": "ytd-ad-slot-renderer { display: none !important; }",
+         "regels": [{"trigger": {"url-filter": "doubleclick\\\\.net"}, "action": {"type": "block"}}]}
+        """
+        let update = SchoonTubeLogic.parseAdblockUpdate(data: Data(goed.utf8))
+        check("goede update wordt aanvaard", update?.versie == "2027.01.01.1" && update?.aantalRegels == 1)
+        check("update-css overgenomen", update?.css.contains("ytd-ad-slot-renderer") == true)
+        check("rommel-update geweigerd", SchoonTubeLogic.parseAdblockUpdate(data: Data("geen json".utf8)) == nil)
+        let zonderRegels = #"{"versie": "x", "css": "a{}", "regels": []}"#
+        check("lege regels geweigerd", SchoonTubeLogic.parseAdblockUpdate(data: Data(zonderRegels.utf8)) == nil)
+        let fouteRegel = #"{"versie": "x", "css": "a{}", "regels": [{"iets": 1}]}"#
+        check("regel zonder trigger geweigerd", SchoonTubeLogic.parseAdblockUpdate(data: Data(fouteRegel.utf8)) == nil)
+        let scriptCSS = #"{"versie": "x", "css": "</style><script>1</script>", "regels": [{"trigger": {}, "action": {}}]}"#
+        check("script in css geweigerd", SchoonTubeLogic.parseAdblockUpdate(data: Data(scriptCSS.utf8)) == nil)
+
+        // Identifier en automatisch updaten
+        check("identifier schoon", SchoonTubeLogic.regelLijstIdentifier(versie: "2026.12.31.1") == "SchoonTubeAdblock-202612311")
+        let nu = Date(timeIntervalSince1970: 1_800_000_000)
+        check("auto aan zonder eerdere update", SchoonTubeLogic.moetAutomatischUpdaten(aan: true, laatsteUpdate: nil, nu: nu))
+        check("auto uit doet niets", !SchoonTubeLogic.moetAutomatischUpdaten(aan: false, laatsteUpdate: nil, nu: nu))
+        check(
+            "auto binnen een dag niet opnieuw",
+            !SchoonTubeLogic.moetAutomatischUpdaten(aan: true, laatsteUpdate: nu.addingTimeInterval(-3600), nu: nu)
+        )
+        check(
+            "auto na een dag wel opnieuw",
+            SchoonTubeLogic.moetAutomatischUpdaten(aan: true, laatsteUpdate: nu.addingTimeInterval(-90000), nu: nu)
+        )
+        check("datum nog nooit", SchoonTubeLogic.datumTekst(nil) == "nog nooit")
+        check("sponsor-categorieën compleet", SchoonTubeLogic.sponsorCategorieNamen.count == SchoonTubeLogic.sponsorCategorieen.count)
 
         if fouten > 0 {
             print("\(fouten) test(s) gefaald")
