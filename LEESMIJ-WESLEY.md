@@ -1,0 +1,37 @@
+# SchoonTube — stappen voor Wesley
+
+Je eigen YouTube-app voor je MacBook: alleen YouTube in een eigen
+venster, ingebouwde adblocker en SponsorBlock voor gesponsorde stukken.
+
+Eerlijk vooraf: Pi-hole haalt YouTube-reclames er niet uit, omdat ze
+van dezelfde servers komen als de video. Daarom blokkeert en slaat
+deze app reclames in de pagina zelf over, zoals uBlock Origin. Geen
+garantie dat elke reclame altijd weg is; YouTube verandert regelmatig
+dingen en kan adblockers detecteren.
+
+## Wat jij moet doen (3 stappen, eenmalig)
+
+1. **Repo aanmaken** op GitHub: naam `schoontube`, **Public** mag
+   (er staat niets persoonlijks in de code), vink "Add a README file"
+   aan.
+2. **Toegang geven**: ga naar
+   https://github.com/apps/meta-muse-ai/installations/new en vink daar
+   de nieuwe repo `schoontube` aan. Dat is één keer per nieuwe repo.
+   Daarna kan er bij het pushen nog een goedkeuringskaart komen; dat
+   is normaal.
+3. **Workflow plakken** — dit kan pas nadat ik de code heb gepusht.
+   Je krijgt dan van mij één directe link en één schoon blok om te
+   plakken. De workflow leest de versie zelf uit de app, dus dit
+   hoeft maar één keer.
+
+Zeg **"klaar"** als stap 1 en 2 gedaan zijn, dan push ik de code en
+geef ik je stap 3.
+
+## Daarna installeren
+
+DMG openen, SchoonTube naar Programma's slepen, eerste start met
+rechtermuisknop → Openen (of Systeeminstellingen → Privacy en
+beveiliging → Open toch). Werkt op je MacBook Air M4 en ook op je
+Mac mini M4, macOS 13 of nieuwer.
+
+Inloggen op YouTube kan in het venster zelf; dat blijft bewaard.
