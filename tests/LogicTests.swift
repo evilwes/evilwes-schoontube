@@ -77,6 +77,14 @@ struct LogicTests {
         let regels = object as? [[String: Any]]
         check("adblock-regels geldige JSON", regels != nil && (regels?.count ?? 0) >= 5)
         check("ingebouwde css verbergt reclame", SchoonTubeLogic.ingebouwdeCSS.contains("display: none"))
+        check(
+            "ingebouwde css verbergt beeld-overlay-reclame",
+            SchoonTubeLogic.ingebouwdeCSS.contains(".ytp-ad-image-overlay")
+        )
+        check(
+            "ingebouwde regelsversie is 1.3.0",
+            SchoonTubeLogic.ingebouwdeRegelsVersie.contains("1.3.0")
+        )
         check("update-url is eigen repo", SchoonTubeLogic.adblockUpdateURL.contains("evilwes/evilwes-schoontube"))
 
         // Adblock-update parsen

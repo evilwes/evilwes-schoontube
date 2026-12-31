@@ -11,7 +11,9 @@ stukken in video's.
 - Zoeken op YouTube of een YouTube-link plakken in de balk bovenaan.
 - **Adblock**: bekende advertentieservers worden geblokkeerd, reclame-
   elementen in de pagina worden verborgen en video-reclames worden
-  overgeslagen (overslaan-knop, of dempen + versnellen + naar het einde).
+  overgeslagen (zichtbare overslaan-knop, of dempen + versnellen + naar
+  het einde — ook tijdens het aftellen aan het begin van een video,
+  wanneer de knop nog niet klikbaar is).
 - **SponsorBlock**: gesponsorde stukken, zelfpromotie, intro's en
   outro's worden overgeslagen met de openbare SponsorBlock-database
   (sponsor.ajay.app).

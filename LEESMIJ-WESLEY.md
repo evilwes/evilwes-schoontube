@@ -50,6 +50,17 @@ Klik op het tandwiel rechtsboven (of ⌘,) voor de instellingen:
 - **Automatisch bijwerken bij starten**: standaard aan, hooguit één
   keer per dag. Uitzetten kan in dezelfde instellingen.
 
+## Reclame aan het begin (vanaf 1.3.0)
+
+Kwam er een reclame aan het begin van een video doorheen, dan was dat
+waarschijnlijk de aftelperiode: de overslaan-knop staat dan al in de
+pagina maar is nog niet klikbaar. Vanaf 1.3.0 telt alleen een echt
+zichtbare knop, en wordt de reclame tijdens het aftellen meteen
+gedempt, versneld en naar het einde gesprongen. De controle loopt ook
+tien keer per seconde in plaats van ruim twee keer, en begint zodra de
+pagina begint te laden. Eerlijk: een fractie van een seconde reclame
+kan nog zichtbaar zijn, en YouTube kan dit altijd veranderen.
+
 ## Detectiepopup (vanaf 1.2.0)
 
 Meldt YouTube dat adblockers niet zijn toegestaan, dan haalt de app

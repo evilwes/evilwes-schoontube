@@ -144,7 +144,7 @@ enum SchoonTubeLogic {
       {"trigger": {"url-filter": "google-analytics\\\\.com"}, "action": {"type": "block"}},
       {"trigger": {"url-filter": "pagead2\\\\.googlesyndication"}, "action": {"type": "block"}},
       {"trigger": {"url-filter": ".*", "if-domain": ["*youtube.com"]},
-       "action": {"type": "css-display-none", "selector": "ytd-ad-slot-renderer, ytd-display-ad-renderer, ytd-in-feed-ad-layout-renderer, ytd-promoted-sparkles-web-renderer, ytd-promoted-video-renderer, ytd-banner-promo-renderer, ytd-statement-banner-renderer, #masthead-ad, .ytp-ad-overlay-container, .ytp-ad-text-overlay, ytd-companion-slot-renderer, ytd-action-companion-ad-renderer, ytd-watch-next-secondary-results-renderer ytd-ad-slot-renderer, ytd-enforcement-message-view-model"}}
+       "action": {"type": "css-display-none", "selector": "ytd-ad-slot-renderer, ytd-display-ad-renderer, ytd-in-feed-ad-layout-renderer, ytd-promoted-sparkles-web-renderer, ytd-promoted-sparkles-text-search-renderer, ytd-promoted-video-renderer, ytd-compact-promoted-video-renderer, ytd-search-pyv-renderer, ytd-banner-promo-renderer, ytd-statement-banner-renderer, ytd-mealbar-promo-renderer, #masthead-ad, .ytp-ad-overlay-container, .ytp-ad-text-overlay, .ytp-ad-image-overlay, ytd-companion-slot-renderer, ytd-action-companion-ad-renderer, ytd-watch-next-secondary-results-renderer ytd-ad-slot-renderer, ytd-enforcement-message-view-model"}}
     ]
     """
 
@@ -152,13 +152,16 @@ enum SchoonTubeLogic {
     // deze vervangen; zonder update of internet blijft dit werken.
     static let ingebouwdeCSS =
         "ytd-ad-slot-renderer, ytd-display-ad-renderer, ytd-in-feed-ad-layout-renderer, " +
-        "ytd-promoted-sparkles-web-renderer, ytd-promoted-video-renderer, " +
-        "ytd-banner-promo-renderer, ytd-statement-banner-renderer, #masthead-ad, " +
-        ".ytp-ad-overlay-container, .ytp-ad-text-overlay, ytd-companion-slot-renderer, " +
-        "ytd-action-companion-ad-renderer, ytd-enforcement-message-view-model " +
+        "ytd-promoted-sparkles-web-renderer, ytd-promoted-sparkles-text-search-renderer, " +
+        "ytd-promoted-video-renderer, ytd-compact-promoted-video-renderer, " +
+        "ytd-search-pyv-renderer, ytd-banner-promo-renderer, " +
+        "ytd-statement-banner-renderer, ytd-mealbar-promo-renderer, #masthead-ad, " +
+        ".ytp-ad-overlay-container, .ytp-ad-text-overlay, .ytp-ad-image-overlay, " +
+        "ytd-companion-slot-renderer, ytd-action-companion-ad-renderer, " +
+        "ytd-enforcement-message-view-model " +
         "{ display: none !important; }"
 
-    static let ingebouwdeRegelsVersie = "ingebouwd (1.2.0)"
+    static let ingebouwdeRegelsVersie = "ingebouwd (1.3.0)"
     static let ingebouwdAantalRegels = 7
 
     // Hier haalt de app nieuwe adblock-regels op. Dit bestand staat in

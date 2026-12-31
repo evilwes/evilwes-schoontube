@@ -416,7 +416,10 @@ struct YouTubeWebView: NSViewRepresentable {
                     selectoren: model.detectieSelectoren, teksten: model.detectieTeksten
                 )
             ),
-            injectionTime: .atDocumentEnd,
+            // Zo vroeg mogelijk, zodat een reclame aan het begin van de
+            // eerste video ook meteen herkend wordt en niet pas na het
+            // laden van de hele pagina.
+            injectionTime: .atDocumentStart,
             forMainFrameOnly: true
         )
         controller.addUserScript(script)
@@ -667,7 +670,7 @@ struct YouTubeWebView: NSViewRepresentable {
                   el.style.cssText = 'position:fixed;left:16px;bottom:16px;z-index:99999;' +
                     'background:rgba(20,20,20,0.88);color:#fff;padding:8px 12px;' +
                     'border-radius:8px;font:13px -apple-system,sans-serif;pointer-events:none;';
-                  document.body.appendChild(el);
+                  (document.body || document.documentElement).appendChild(el);
                 }
                 el.textContent = tekst;
                 el.style.opacity = '1';
@@ -778,45 +781,102 @@ struct YouTubeWebView: NSViewRepresentable {
               }
 
               // --- Reclames overslaan ---
+              // Belangrijk bij reclame aan het begin: YouTube zet de
+              // overslaan-knop vaak al in de pagina terwijl het aftellen
+              // nog loopt; de knop is dan onzichtbaar en klikken doet
+              // niets. Daarom telt alleen een echt zichtbare, klikbare
+              // knop als overslaanbaar. In alle andere gevallen wordt
+              // de reclame meteen gedempt, versneld en naar het einde
+              // gesprongen, ook tijdens het aftellen.
               var reclameBezig = false;
               var zelfGedempt = false;
+              var oudeSnelheid = 1;
+              var laatsteSeek = 0;
+
+              function zichtbaarEnKlikbaar(element) {
+                if (!element || element.disabled) { return false; }
+                if (element.getAttribute && element.getAttribute('aria-disabled') === 'true') {
+                  return false;
+                }
+                var rect = element.getBoundingClientRect
+                  ? element.getBoundingClientRect() : null;
+                if (!rect || rect.width <= 0 || rect.height <= 0) { return false; }
+                var stijl = window.getComputedStyle
+                  ? window.getComputedStyle(element) : null;
+                if (stijl && (stijl.display === 'none' || stijl.visibility === 'hidden'
+                    || parseFloat(stijl.opacity || '1') === 0)) {
+                  return false;
+                }
+                return true;
+              }
+
+              function reclameActief(speler) {
+                if (!speler) { return false; }
+                if (speler.classList.contains('ad-showing')
+                    || speler.classList.contains('ad-interrupting')) {
+                  return true;
+                }
+                // Vangnet als YouTube de klassenaam verandert: een
+                // zichtbare aftel- of overslaan-balk in de speler.
+                var balk = speler.querySelector(
+                  '.ytp-ad-preview-container, .ytp-ad-skip-button-container');
+                return zichtbaarEnKlikbaar(balk);
+              }
 
               setInterval(function() {
                 var video = document.querySelector('video');
                 var speler = document.querySelector('.html5-video-player');
-                var reclameSpeelt = !!(speler && speler.classList.contains('ad-showing'));
+                var reclameSpeelt = reclameActief(speler);
 
                 if (instellingen.adblock) {
                   // Sluitknop van overlay-reclame.
                   var sluit = document.querySelector('.ytp-ad-overlay-close-button');
-                  if (sluit) { sluit.click(); }
+                  if (sluit && zichtbaarEnKlikbaar(sluit)) { sluit.click(); }
 
                   verwerkDetectiePopup(video);
 
                   if (reclameSpeelt && video) {
+                    if (!reclameBezig) {
+                      oudeSnelheid = video.playbackRate || 1;
+                      meld('reclame');
+                      toast('Reclame overgeslagen');
+                    }
+                    reclameBezig = true;
+
+                    // Altijd eerst dempen en versnellen, ook als de
+                    // overslaan-knop er al staat maar nog aftelt.
+                    if (!video.muted) { video.muted = true; zelfGedempt = true; }
+                    if (video.playbackRate !== 16) { video.playbackRate = 16; }
+
                     var overslaan = document.querySelector(
-                      '.ytp-skip-ad-button, .ytp-ad-skip-button, .ytp-ad-skip-button-modern');
-                    if (overslaan) {
+                      '.ytp-skip-ad-button, .ytp-ad-skip-button, ' +
+                      '.ytp-ad-skip-button-modern, ' +
+                      '.ytp-ad-skip-button-container button');
+                    if (zichtbaarEnKlikbaar(overslaan)) {
                       overslaan.click();
-                      if (!reclameBezig) { meld('reclame'); toast('Reclame overgeslagen'); }
-                      reclameBezig = true;
-                    } else if (isFinite(video.duration) && video.duration > 0) {
-                      // Niet-overslaanbare reclame: dempen, versnellen en
-                      // naar het einde springen.
-                      if (!video.muted) { video.muted = true; zelfGedempt = true; }
-                      video.playbackRate = 16;
-                      if (video.currentTime < video.duration - 0.3) {
-                        video.currentTime = video.duration - 0.1;
+                    } else if (isFinite(video.duration) && video.duration > 0
+                        && video.duration <= 300) {
+                      // Nog niet overslaanbaar (aftellen of helemaal
+                      // niet overslaanbaar): naar het einde springen.
+                      // Hooguit twee keer per seconde proberen, zodat
+                      // de speler niet in een laadlus vastloopt. De
+                      // grens van 300 seconden voorkomt dat een lange
+                      // echte video per ongeluk wordt overgeslagen als
+                      // de reclame-markering ooit blijft hangen.
+                      var nu = Date.now();
+                      if (nu - laatsteSeek >= 500
+                          && video.currentTime < video.duration - 0.3) {
+                        laatsteSeek = nu;
+                        try { video.currentTime = video.duration - 0.1; }
+                        catch (e) {}
                       }
-                      if (!reclameBezig) { meld('reclame'); toast('Reclame overgeslagen'); }
-                      reclameBezig = true;
                     }
                   }
                 }
 
                 if (!reclameSpeelt) {
                   if (reclameBezig && video) {
-                    video.playbackRate = 1;
+                    video.playbackRate = oudeSnelheid;
                     if (zelfGedempt) { video.muted = false; zelfGedempt = false; }
                   }
                   reclameBezig = false;
@@ -836,7 +896,10 @@ struct YouTubeWebView: NSViewRepresentable {
                     }
                   }
                 }
-              }, 400);
+              // Vier keer zo vaak controleren als eerst, zodat een
+              // reclame aan het begin hooguit een tiende seconde
+              // hoorbaar of zichtbaar is voordat hij gedempt wordt.
+              }, 100);
             })();
             """
         }
